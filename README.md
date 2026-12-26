@@ -1,48 +1,64 @@
 # OrbitDock
 
+**A Dual-Orbit Floating Dock for macOS** — built with native SwiftUI for effortless cross-Space app switching.
+
+[English](#english) | [中文说明](#中文说明)
+
+[![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-black?logo=apple)](https://github.com/YSCCC-learner/OrbitDock/releases)
+[![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-blue?logo=swift)](https://github.com/YSCCC-learner/OrbitDock)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+> **Download**: Grab the ready-to-run `OrbitDock-macOS.dmg` from [GitHub Releases](https://github.com/YSCCC-learner/OrbitDock/releases/latest).
+
+---
+
+## English
+
+### Why OrbitDock?
+Traditional macOS Docks waste screen space and don't adapt to what you're currently working on — and swiping across multiple Desktops / Spaces to find an app breaks flow.
+
+**OrbitDock** replaces or complements your Dock with a minimalist **two-ring floating orb**:
+
+- **Inner Orbit · Pinned Apps (0.3s Hover Expand)**
+  - Rests as a clean, minimalist white-and-black floating orb at any screen edge.
+  - Hover for **0.3s** (customizable `0.1s – 1.0s` with customizable countdown ring color) to spring-open your pinned apps in a smooth radial arc, complete with running-state indicators and per-icon hover magnification.
+- **Outer Orbit · Timed / Unlimited Task Ring (Always Visible)**
+  - Starting a focused session? Pin 2–5 task-specific apps (e.g., Xcode, Browser, Notes) to the **outer arc** for `15m / 30m / 1h / 2h / Custom` — or **`∞` Unlimited**.
+  - They stay **immediately visible and one-click accessible** with a subtle countdown progress ring, and automatically retract when time expires so your desktop stays clutter-free.
+  - When you hover to expand the inner pinned ring, the outer task ring smoothly shifts outward with zero overlap.
+- **Instant Cross-Space Switching**
+  - Click any orb icon to jump straight to that app's window across macOS Spaces / full-screen apps (or launch it if not running).
+- **Window Level & System Dock Controls**
+  - Choose between **Always Above All Apps** or **Desktop Layer Only**.
+  - One-click **Hide System Dock Completely** (disables accidental hover triggers) and one-click **Restore Default Dock** anytime.
+
+### Quick Start
+1. Download `OrbitDock-macOS.dmg` from [Releases](https://github.com/YSCCC-learner/OrbitDock/releases/latest) and drag `OrbitDock.app` to `Applications`.
+   *(First launch with ad-hoc signature: if macOS prompts, open **System Settings → Privacy & Security** and click **Open Anyway**.)*
+2. Or build from source on macOS 14+:
+   ```bash
+   chmod +x build.sh
+   ./build.sh
+   open OrbitDock.app
+   ```
+
+---
+
+## 中文说明
+
 **macOS 双层轨道悬浮球程序坞** —— 为多桌面心流切换而设计的极简原生 SwiftUI 工具。
 
-告别传统程序坞的拥挤与切桌面找不到 App 的烦恼：把常用软件分成 **「内圈常驻层」** 与 **「外圈限时任务层」**，全桌面悬浮、一键直达！
+告别传统程序坞的拥挤与切桌面找不到 App 的烦恼：把软件分成 **「内圈常驻层」** 与 **「外圈限时/无限任务层」**，全桌面悬浮、一键跨桌面直达！
 
----
+### 核心特性
+- **内圈 · 常驻 App（0.3 秒悬停展开）**：平时收起成白底黑字极简悬浮球；鼠标放上 **0.3 秒**（支持 `0.1s – 1.0s` 及读秒圆圈颜色自定义）弹簧弹出常用 App，支持每个图标独立悬停放大与绿色运行指示点。
+- **外圈 · 限时 / 无限常显任务 App（半圆弧常驻）**：做任务时挑选当前高频切换的软件，设好限时（`15分 / 30分 / 1小时 / 2小时 / 自定义`）或 **`无限`（∞）**，直接露在外面一点秒切，时间一到自动收起；右键图标可快速续时、设为无限或移出。
+- **一键跨桌面直达**：点击任意图标自动跨多桌面/全屏 Space 切到目标窗口，未运行则直接启动。
+- **显示层级自选 & 一键隐藏系统程序坞**：支持 **「在所有 App 之上」** / **「仅在桌面层」** 自由切换，并内置 **彻底隐藏 / 一键恢复** macOS 原生程序坞。
 
-## 核心特性
-
-- **内圈 · 常驻 App（0.3 秒悬停展开）**
-  - 平时收起成极简白底黑字悬浮球，不占屏幕空间。
-  - 鼠标放上 **0.3 秒**（支持 0.1s – 1.0s 自选）即以半圆弧形弹出你自定义的常驻 App，带绿色运行状态指示点，移开自动收起。
-- **外圈 · 任务限时 / 无限常显 App（半圆弧形常驻）**
-  - 做特定任务时，挑选几个当前高频切换的软件，设置限时（`15分 / 30分 / 1小时 / 2小时 / 自定义`）或 **`无限`（∞）**。
-  - 生效期间它们**始终围绕悬浮球半圆常显**，带暖金倒计时进度环，无需悬停直接一秒点击切过去；**限时一到自动收起**，桌面瞬间回归极简。
-  - 悬停展开内圈常驻 App 时，外圈自动平滑向外让位，两层轨道互不遮挡；右键图标可快速续时、设为无限或移出外圈。
-- **一键跨桌面直达跳转**
-  - 点击任意图标，自动跨 macOS 多桌面 / 全屏 Space 跳转到对应 App 窗口，未运行则直接启动。
-- **悬浮层级自选 & 原生程序坞一键隐藏/恢复**
-  - 支持自由切换 **「在所有 App 之上」** 或 **「仅在桌面层」**。
-  - 内置一键 **「彻底隐藏系统程序坞」** 与 **「恢复默认程序坞」**，随时无损还原。
-
----
-
-## 快速编译运行（macOS 14+）
-
-```bash
-chmod +x build.sh
-./build.sh
-open OrbitDock.app
-```
-
----
-
-## 目录结构
-
-```text
-OrbitDock/
-├── Info.plist
-├── build.sh
-└── Sources/
-    ├── OrbitDockApp.swift     # 入口与顶部菜单栏快捷菜单
-    ├── OrbitModels.swift      # 常驻 / 限时 / 无限 App 数据模型
-    ├── OrbitStore.swift       # 状态管理、跨桌面切换、Dock 隐藏/恢复
-    ├── OrbitBallView.swift    # 双层半圆弧形悬浮球与透明窗口控制
-    └── OrbitConfigView.swift  # 三标签配置管理面板
-```
+### 下载与编译
+- 直接前往 [Releases 页面](https://github.com/YSCCC-learner/OrbitDock/releases/latest) 下载 `OrbitDock-macOS.dmg`，拖入「应用程序」即可使用（首次打开如提示未验证开发者，在 **系统设置 → 隐私与安全性** 点一次「仍要打开」）。
+- 或本地源码一键编译：
+  ```bash
+  chmod +x build.sh && ./build.sh && open OrbitDock.app
+  ```
