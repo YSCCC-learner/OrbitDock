@@ -305,6 +305,15 @@ struct OrbitBallView: View {
                     .overlay(Circle().stroke(Color.white, lineWidth: 1.2))
                     .offset(x: 18, y: -18)
             }
+
+            // 若微信 / Telegram / 邮件等有未读消息，中心球左上角显示红点提醒
+            if store.hasAnyUnreadBadge {
+                Circle()
+                    .fill(Color(red: 1.0, green: 0.23, blue: 0.19))
+                    .frame(width: 11, height: 11)
+                    .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                    .offset(x: -17, y: -17)
+            }
         }
         .frame(width: 66, height: 66)
         .scaleEffect(store.isDraggingBall ? 0.92 : 1.0)
@@ -345,6 +354,23 @@ final class OrbNodeHoverState: ObservableObject {
     @Published var isHovered: Bool = false
 }
 
+struct UnreadBadgeView: View {
+    let text: String
+
+    var body: some View {
+        let display = text.count > 3 ? "99+" : text
+        Text(display)
+            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .foregroundColor(.white)
+            .padding(.horizontal, display.count == 1 ? 0 : 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Color(red: 1.0, green: 0.23, blue: 0.19))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Color.white, lineWidth: 1.3))
+            .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
+    }
+}
+
 // MARK: - 内圈常驻 App 节点
 struct PinnedAppOrbNode: View {
     @ObservedObject var store = OrbitStore.shared
@@ -353,6 +379,7 @@ struct PinnedAppOrbNode: View {
 
     var body: some View {
         let running = store.isRunning(bundleID: item.bundleIdentifier)
+        let unreadBadge = store.badge(for: item.appPath, name: item.name)
         let isHovered = hoverState.isHovered
         ZStack(alignment: .bottom) {
             ZStack {
@@ -376,6 +403,11 @@ struct PinnedAppOrbNode: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 30, height: 30)
+
+                if let badge = unreadBadge {
+                    UnreadBadgeView(text: badge)
+                        .offset(x: 16, y: -16)
+                }
             }
             .scaleEffect(isHovered ? 1.26 : 1.0)
             .animation(.spring(response: 0.20, dampingFraction: 0.60), value: isHovered)
@@ -411,6 +443,7 @@ struct TimedAppOrbNode: View {
 
     var body: some View {
         let running = store.isRunning(bundleID: item.bundleIdentifier)
+        let unreadBadge = store.badge(for: item.appPath, name: item.name)
         let progress = item.progress
         let isHovered = hoverState.isHovered
 
@@ -448,6 +481,11 @@ struct TimedAppOrbNode: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 30, height: 30)
+
+                if let badge = unreadBadge {
+                    UnreadBadgeView(text: badge)
+                        .offset(x: 17, y: -17)
+                }
 
                 if running {
                     Circle()

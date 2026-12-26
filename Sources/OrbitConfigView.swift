@@ -322,9 +322,11 @@ struct OrbitConfigView: View {
     // MARK: - 标签 3：系统程序坞隐藏 / 恢复 & 悬停延迟设置
 
     private var settingsTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("悬浮球显示层级")
+        VStack(spacing: 10) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("悬浮球显示层级")
                     .font(.system(size: 13, weight: .bold))
                 Picker("", selection: $store.ballAlwaysOnTop) {
                     Text("在所有 App 之上").tag(true)
@@ -387,6 +389,32 @@ struct OrbitConfigView: View {
             .cornerRadius(10)
 
             VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("未读消息角标（微信 / Telegram / 邮件等）")
+                        .font(.system(size: 13, weight: .bold))
+                    Spacer()
+                    Text(store.hasAccessibilityPermission ? "已开启" : "未授权")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(store.hasAccessibilityPermission ? .green : .orange)
+                }
+                Text("通过 macOS 辅助功能实时同步程序坞红点数字；即使隐藏系统程序坞，也能在悬浮球图标上直接看到未读消息数。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !store.hasAccessibilityPermission {
+                    Button("前往系统设置开启辅助功能权限") {
+                        store.requestAccessibilityPermission()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            }
+            .padding(12)
+            .background(Color.primary.opacity(0.045))
+            .cornerRadius(10)
+
+            VStack(alignment: .leading, spacing: 8) {
                 Text("macOS 原生程序坞（Dock）控制")
                     .font(.system(size: 13, weight: .bold))
                 Text("系统不允许卸载 Dock 进程，但可以将其彻底隐藏并把弹出延迟调至极大，鼠标滑到底部也不会误弹出，随时可一键无损恢复。")
@@ -416,8 +444,10 @@ struct OrbitConfigView: View {
             .padding(12)
             .background(Color.primary.opacity(0.045))
             .cornerRadius(10)
-
-            Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 4)
+            }
 
             HStack {
                 Text("OrbitDock · 全桌面悬浮直达切换")
@@ -430,7 +460,8 @@ struct OrbitConfigView: View {
                 .foregroundColor(.red)
                 .controlSize(.small)
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 12)
         }
-        .padding(14)
     }
 }

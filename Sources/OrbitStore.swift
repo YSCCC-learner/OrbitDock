@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Combine
 import UniformTypeIdentifiers
+import ApplicationServices
 
 final class OrbitStore: ObservableObject {
     static let shared = OrbitStore()
@@ -9,6 +10,8 @@ final class OrbitStore: ObservableObject {
     @Published var pinnedApps: [PinnedAppItem] = []
     @Published var timedApps: [TimedAppItem] = []
     @Published var runningBundleIDs: Set<String> = []
+    @Published var appBadges: [String: String] = [:]
+    @Published var hasAccessibilityPermission: Bool = AXIsProcessTrusted()
     @Published var now: Date = Date()
 
     // 悬停与展开状态
@@ -68,6 +71,7 @@ final class OrbitStore: ObservableObject {
     private let ballCenterYKey = "OrbitDock_BallCenterY"
 
     private var tickTimer: AnyCancellable?
+    private var badgeTimer: AnyCancellable?
     private var hoverTimer: Timer?
     private var hoverStartTime: Date?
     private var collapseWork: DispatchWorkItem?
@@ -79,6 +83,7 @@ final class OrbitStore: ObservableObject {
         refreshRunningApps()
         setupWorkspaceObservers()
         startTicker()
+        startBadgePolling()
     }
 
     deinit {
@@ -100,6 +105,106 @@ final class OrbitStore: ObservableObject {
 
     func isRunning(bundleID: String) -> Bool {
         !bundleID.isEmpty && runningBundleIDs.contains(bundleID)
+    }
+
+    // MARK: - 未读消息角标读取（微信 / Telegram / QQ / 邮件等）
+
+    func badge(for appPath: String, name: String) -> String? {
+        let normalizedPath = URL(fileURLWithPath: appPath).standardizedFileURL.path
+        if let b = appBadges[normalizedPath], !b.isEmpty {
+            return b
+        }
+        if let b = appBadges[name.lowercased()], !b.isEmpty {
+            return b
+        }
+        return nil
+    }
+
+    var hasAnyUnreadBadge: Bool {
+        for item in pinnedApps {
+            if badge(for: item.appPath, name: item.name) != nil { return true }
+        }
+        for item in timedApps {
+            if badge(for: item.appPath, name: item.name) != nil { return true }
+        }
+        return false
+    }
+
+    func requestAccessibilityPermission() {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        let trusted = AXIsProcessTrustedWithOptions(opts)
+        hasAccessibilityPermission = trusted
+        if !trusted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        } else {
+            refreshDockBadges()
+        }
+    }
+
+    private func startBadgePolling() {
+        refreshDockBadges()
+        badgeTimer = Timer.publish(every: 2.0, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                self?.refreshDockBadges()
+            }
+    }
+
+    func refreshDockBadges() {
+        let trusted = AXIsProcessTrusted()
+        if hasAccessibilityPermission != trusted {
+            hasAccessibilityPermission = trusted
+        }
+        guard trusted else {
+            if !appBadges.isEmpty { appBadges = [:] }
+            return
+        }
+        guard let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+            return
+        }
+
+        let dockElement = AXUIElementCreateApplication(dockApp.processIdentifier)
+        var childrenRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(dockElement, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+              let children = childrenRef as? [AXUIElement] else {
+            return
+        }
+
+        var nextBadges: [String: String] = [:]
+
+        for child in children {
+            var roleRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(child, kAXRoleAttribute as CFString, &roleRef)
+            guard (roleRef as? String) == (kAXListRole as String) else { continue }
+
+            var dockItemsRef: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(child, kAXChildrenAttribute as CFString, &dockItemsRef) == .success,
+                  let dockItems = dockItemsRef as? [AXUIElement] else { continue }
+
+            for item in dockItems {
+                var statusRef: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(item, "AXStatusLabel" as CFString, &statusRef) == .success,
+                      let rawLabel = statusRef as? String else { continue }
+                let label = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !label.isEmpty else { continue }
+
+                var urlRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(item, kAXURLAttribute as CFString, &urlRef) == .success,
+                   let appURL = urlRef as? URL {
+                    nextBadges[appURL.standardizedFileURL.path] = label
+                }
+
+                var titleRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success,
+                   let title = titleRef as? String, !title.isEmpty {
+                    nextBadges[title.lowercased()] = label
+                }
+            }
+        }
+
+        if appBadges != nextBadges {
+            appBadges = nextBadges
+        }
     }
 
     func refreshRunningApps() {

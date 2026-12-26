@@ -10,6 +10,7 @@ swiftc -O -parse-as-library \
   -framework AppKit \
   -framework SwiftUI \
   -framework UniformTypeIdentifiers \
+  -framework ApplicationServices \
   Sources/*.swift \
   -o OrbitDock.app/Contents/MacOS/OrbitDock
 
