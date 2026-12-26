@@ -31,6 +31,7 @@ final class OrbitWindowController {
         win.backgroundColor = .clear
         win.hasShadow = false
         win.ignoresMouseEvents = false
+        win.acceptsMouseMovedEvents = true
         win.contentView = NSHostingView(rootView: OrbitBallView())
         self.ballWindow = win
         applyBallWindowLevel()
@@ -187,6 +188,8 @@ struct OrbitBallView: View {
 
     var body: some View {
         let layout = OrbitWindowController.shared.currentCanvasLayout()
+        let canvasW = layout.size.width
+        let canvasH = layout.size.height
         let anchor = layout.anchorInCanvas
         let hasTimed = !store.timedApps.isEmpty
         let dir: CGFloat = store.isNearLeftEdge ? 1.0 : -1.0
@@ -196,7 +199,7 @@ struct OrbitBallView: View {
         let timedRadius: CGFloat = store.isPinnedExpanded ? 152 : 88
 
         ZStack {
-            // 1. 外圈 · 限时常显任务 App（围绕悬浮球呈半圆弧形常驻，无需悬停直接点击）
+            // 1. 外圈 · 限时常显任务 App（使用 .offset 保持各自精准 60×68 热区，绝不互相遮挡悬停事件）
             if hasTimed {
                 ForEach(Array(store.timedApps.enumerated()), id: \.element.id) { idx, item in
                     let pos = arcPosition(
@@ -208,18 +211,13 @@ struct OrbitBallView: View {
                         maxHalfAngleDeg: store.timedApps.count <= 3 ? 52 : 76
                     )
                     TimedAppOrbNode(item: item)
-                        .position(pos)
+                        .offset(x: pos.x - canvasW / 2, y: pos.y - canvasH / 2)
                         .animation(.spring(response: 0.34, dampingFraction: 0.74), value: store.isPinnedExpanded)
                         .animation(.spring(response: 0.34, dampingFraction: 0.74), value: store.timedApps.count)
-                        .onHover { h in
-                            let label = item.isUnlimited ? "\(item.name) · 无限常显" : "\(item.name) · 剩 \(store.formatRemainingShort(item.remainingSeconds))"
-                            store.hoveredAppName = h ? label : nil
-                            store.handleOrbitAreaHover(h)
-                        }
                 }
             }
 
-            // 2. 内圈 · 常驻 App（鼠标放上悬浮球 0.3 秒弹簧展开）
+            // 2. 内圈 · 常驻 App（使用 .offset 保持各自精准 56×56 热区，每个图标都能独立响应悬停放大）
             ForEach(Array(store.pinnedApps.enumerated()), id: \.element.id) { idx, item in
                 let targetPos = arcPosition(
                     index: idx,
@@ -229,10 +227,11 @@ struct OrbitBallView: View {
                     direction: dir,
                     maxHalfAngleDeg: store.pinnedApps.count <= 3 ? 52 : 78
                 )
+                let currentPos = store.isPinnedExpanded ? targetPos : anchor
                 PinnedAppOrbNode(item: item)
                     .scaleEffect(store.isPinnedExpanded ? 1.0 : 0.15)
                     .opacity(store.isPinnedExpanded ? 1.0 : 0.0)
-                    .position(store.isPinnedExpanded ? targetPos : anchor)
+                    .offset(x: currentPos.x - canvasW / 2, y: currentPos.y - canvasH / 2)
                     .animation(
                         store.isPinnedExpanded
                             ? .spring(response: 0.32, dampingFraction: 0.70).delay(Double(idx) * 0.025)
@@ -240,12 +239,6 @@ struct OrbitBallView: View {
                         value: store.isPinnedExpanded
                     )
                     .allowsHitTesting(store.isPinnedExpanded)
-                    .onHover { h in
-                        if store.isPinnedExpanded {
-                            store.hoveredAppName = h ? item.name : nil
-                            store.handleOrbitAreaHover(h)
-                        }
-                    }
             }
 
             // 悬停 App 名称小标签
@@ -257,18 +250,16 @@ struct OrbitBallView: View {
                     .padding(.vertical, 4)
                     .background(Color.black.opacity(0.78))
                     .clipShape(Capsule())
-                    .position(x: anchor.x, y: max(18, anchor.y - 44))
+                    .offset(x: anchor.x - canvasW / 2, y: max(18, anchor.y - 44) - canvasH / 2)
                     .allowsHitTesting(false)
             }
 
-            // 3. 中心悬浮球（禁止对其坐标施加任何隐式动画，彻底杜绝闪现）
+            // 3. 中心悬浮球（使用 .offset 保持精准 66×66 热区，禁止坐标隐式动画杜绝闪现）
             coreBallView
-                .position(anchor)
+                .offset(x: anchor.x - canvasW / 2, y: anchor.y - canvasH / 2)
                 .transaction { $0.animation = nil }
         }
-        .frame(width: layout.size.width, height: layout.size.height)
-        .animation(nil, value: store.isCanvasExpanded)
-        .animation(nil, value: store.isPinnedExpanded)
+        .frame(width: canvasW, height: canvasH)
     }
 
     private var coreBallView: some View {
@@ -286,13 +277,13 @@ struct OrbitBallView: View {
                 )
                 .frame(width: 50, height: 50)
 
-            // 0.3 秒悬停蓄力环
+            // 0.3 秒悬停蓄力环（默认蓝色，支持自定义颜色）
             if store.hoverProgress > 0 && !store.isDraggingBall {
                 Circle()
                     .trim(from: 0, to: store.hoverProgress)
                     .stroke(
-                        Color.black,
-                        style: StrokeStyle(lineWidth: 3.0, lineCap: .round)
+                        store.ringColor,
+                        style: StrokeStyle(lineWidth: 3.2, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: 56, height: 56)
@@ -350,26 +341,44 @@ struct OrbitBallView: View {
     }
 }
 
+final class OrbNodeHoverState: ObservableObject {
+    @Published var isHovered: Bool = false
+}
+
 // MARK: - 内圈常驻 App 节点
 struct PinnedAppOrbNode: View {
     @ObservedObject var store = OrbitStore.shared
+    @StateObject private var hoverState = OrbNodeHoverState()
     let item: PinnedAppItem
 
     var body: some View {
         let running = store.isRunning(bundleID: item.bundleIdentifier)
+        let isHovered = hoverState.isHovered
         ZStack(alignment: .bottom) {
             ZStack {
                 Circle()
                     .fill(.ultraThinMaterial)
                     .frame(width: 44, height: 44)
-                    .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.22), radius: 5, x: 0, y: 2)
+                    .overlay(
+                        Circle().stroke(
+                            isHovered ? Color.white.opacity(0.95) : Color.white.opacity(0.45),
+                            lineWidth: isHovered ? 1.8 : 1.0
+                        )
+                    )
+                    .shadow(
+                        color: Color.black.opacity(isHovered ? 0.34 : 0.22),
+                        radius: isHovered ? 9 : 5,
+                        x: 0,
+                        y: isHovered ? 4 : 2
+                    )
 
                 Image(nsImage: store.icon(for: item.appPath))
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 30, height: 30)
             }
+            .scaleEffect(isHovered ? 1.26 : 1.0)
+            .animation(.spring(response: 0.20, dampingFraction: 0.60), value: isHovered)
 
             if running {
                 Circle()
@@ -379,7 +388,15 @@ struct PinnedAppOrbNode: View {
                     .offset(y: 4)
             }
         }
+        .frame(width: 56, height: 56)
         .contentShape(Circle())
+        .onHover { h in
+            hoverState.isHovered = h
+            if store.isPinnedExpanded {
+                store.hoveredAppName = h ? item.name : (store.hoveredAppName == item.name ? nil : store.hoveredAppName)
+                store.handleOrbitAreaHover(h)
+            }
+        }
         .onTapGesture {
             store.activateOrLaunch(bundleID: item.bundleIdentifier, appPath: item.appPath)
         }
@@ -389,18 +406,25 @@ struct PinnedAppOrbNode: View {
 // MARK: - 外圈限时常显任务 App 节点（带暖金倒计时进度环 + 剩余时间）
 struct TimedAppOrbNode: View {
     @ObservedObject var store = OrbitStore.shared
+    @StateObject private var hoverState = OrbNodeHoverState()
     let item: TimedAppItem
 
     var body: some View {
         let running = store.isRunning(bundleID: item.bundleIdentifier)
         let progress = item.progress
+        let isHovered = hoverState.isHovered
 
         VStack(spacing: 2) {
             ZStack {
                 Circle()
-                    .fill(Color.white.opacity(0.92))
+                    .fill(Color.white.opacity(isHovered ? 1.0 : 0.92))
                     .frame(width: 46, height: 46)
-                    .shadow(color: Color.black.opacity(0.22), radius: 5, x: 0, y: 2)
+                    .shadow(
+                        color: Color.black.opacity(isHovered ? 0.32 : 0.22),
+                        radius: isHovered ? 9 : 5,
+                        x: 0,
+                        y: isHovered ? 4 : 2
+                    )
 
                 // 剩余时间轨道环
                 Circle()
@@ -433,6 +457,8 @@ struct TimedAppOrbNode: View {
                         .offset(x: 16, y: 16)
                 }
             }
+            .scaleEffect(isHovered ? 1.24 : 1.0)
+            .animation(.spring(response: 0.20, dampingFraction: 0.60), value: isHovered)
 
             Text(item.isUnlimited ? "∞" : store.formatRemainingShort(item.remainingSeconds))
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -443,7 +469,14 @@ struct TimedAppOrbNode: View {
                 .clipShape(Capsule())
                 .shadow(color: Color.black.opacity(0.15), radius: 2, x: 0, y: 1)
         }
+        .frame(width: 60, height: 68)
         .contentShape(Rectangle())
+        .onHover { h in
+            hoverState.isHovered = h
+            let label = item.isUnlimited ? "\(item.name) · 无限常显" : "\(item.name) · 剩 \(store.formatRemainingShort(item.remainingSeconds))"
+            store.hoveredAppName = h ? label : (store.hoveredAppName == label ? nil : store.hoveredAppName)
+            store.handleOrbitAreaHover(h)
+        }
         .onTapGesture {
             store.activateOrLaunch(bundleID: item.bundleIdentifier, appPath: item.appPath)
         }

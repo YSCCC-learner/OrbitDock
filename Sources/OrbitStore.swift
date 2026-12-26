@@ -21,6 +21,36 @@ final class OrbitStore: ObservableObject {
             OrbitWindowController.shared.applyBallWindowLevel()
         }
     }
+    @Published var ringColorHex: String = UserDefaults.standard.string(forKey: "OrbitDock_RingColorHex") ?? "#0A84FF" {
+        didSet {
+            UserDefaults.standard.set(ringColorHex, forKey: "OrbitDock_RingColorHex")
+        }
+    }
+
+    var ringColor: Color {
+        Self.color(fromHex: ringColorHex)
+    }
+
+    func setRingColor(_ color: Color) {
+        if let nsColor = NSColor(color).usingColorSpace(.sRGB) {
+            let r = Int(round(nsColor.redComponent * 255))
+            let g = Int(round(nsColor.greenComponent * 255))
+            let b = Int(round(nsColor.blueComponent * 255))
+            ringColorHex = String(format: "#%02X%02X%02X", r, g, b)
+        }
+    }
+
+    static func color(fromHex hex: String) -> Color {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if cleaned.hasPrefix("#") { cleaned.removeFirst() }
+        guard cleaned.count == 6, let val = UInt64(cleaned, radix: 16) else {
+            return .blue
+        }
+        let r = Double((val >> 16) & 0xFF) / 255.0
+        let g = Double((val >> 8) & 0xFF) / 255.0
+        let b = Double(val & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
     @Published var isCanvasExpanded: Bool = false
     @Published var isPinnedExpanded: Bool = false
     @Published var hoverProgress: CGFloat = 0

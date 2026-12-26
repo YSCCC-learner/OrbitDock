@@ -349,9 +349,38 @@ struct OrbitConfigView: View {
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .frame(width: 48, alignment: .trailing)
                 }
-                Text("默认 0.3 秒：鼠标放到悬浮球上 0.3 秒即弹出常驻 App。")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+
+                Divider().padding(.vertical, 2)
+
+                HStack(spacing: 10) {
+                    Text("读秒圆圈颜色")
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    ForEach(["#0A84FF", "#FFB800", "#34C759", "#AF52DE", "#FF3B30", "#1C1C1E"], id: \.self) { hex in
+                        let isSelected = store.ringColorHex.uppercased() == hex
+                        Circle()
+                            .fill(OrbitStore.color(fromHex: hex))
+                            .frame(width: 18, height: 18)
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.primary, lineWidth: isSelected ? 2 : 0)
+                                    .padding(-2.5)
+                            )
+                            .onTapGesture {
+                                store.ringColorHex = hex
+                            }
+                    }
+                    ColorPicker(
+                        "",
+                        selection: Binding(
+                            get: { store.ringColor },
+                            set: { store.setRingColor($0) }
+                        ),
+                        supportsOpacity: false
+                    )
+                    .labelsHidden()
+                    .frame(width: 24)
+                }
             }
             .padding(12)
             .background(Color.primary.opacity(0.045))
