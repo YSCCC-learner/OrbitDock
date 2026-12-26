@@ -10,6 +10,10 @@
 
 > **Download**: Grab the ready-to-run `OrbitDock-macOS.dmg` from [GitHub Releases](https://github.com/YSCCC-learner/OrbitDock/releases/latest).
 
+<p align="center">
+  <img src="assets/demo.gif" width="320" alt="OrbitDock Dual-Orbit Floating Dock Demo" />
+</p>
+
 ---
 
 ## English
