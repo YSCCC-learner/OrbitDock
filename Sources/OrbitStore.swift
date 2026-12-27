@@ -59,6 +59,10 @@ final class OrbitStore: ObservableObject {
     @Published var hoverProgress: CGFloat = 0
     @Published var isNearLeftEdge: Bool = false
     @Published var isDraggingBall: Bool = false
+    @Published var draggingTimedAppId: UUID? = nil
+    @Published var draggingTimedAngleDeg: CGFloat? = nil
+    @Published var draggingPinnedAppId: UUID? = nil
+    @Published var draggingPinnedAngleDeg: CGFloat? = nil
     @Published var hoveredAppName: String? = nil
     @Published var dockStatusMessage: String = ""
 
@@ -298,6 +302,27 @@ final class OrbitStore: ObservableObject {
         saveData()
     }
 
+    func setPinnedAppAngle(id: UUID, angleDeg: Double) {
+        guard let idx = pinnedApps.firstIndex(where: { $0.id == id }) else { return }
+        pinnedApps[idx].customAngleDeg = min(max(angleDeg, -78.0), 78.0)
+    }
+
+    func movePinnedApp(id: UUID, toIndex targetIndex: Int) {
+        guard let idx = pinnedApps.firstIndex(where: { $0.id == id }) else { return }
+        let clamped = min(max(targetIndex, 0), pinnedApps.count - 1)
+        guard idx != clamped else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+            let moved = pinnedApps.remove(at: idx)
+            pinnedApps.insert(moved, at: clamped)
+        }
+    }
+
+    func persistAfterPinnedDrag() {
+        draggingPinnedAppId = nil
+        draggingPinnedAngleDeg = nil
+        saveData()
+    }
+
     func pickAppFromFinder(forTimedMinutes minutes: Int? = nil) {
         let panel = NSOpenPanel()
         panel.title = minutes == nil ? "选择要加入「常驻 App」的软件" : "选择要加入「限时任务」的软件"
@@ -364,6 +389,37 @@ final class OrbitStore: ObservableObject {
             timedApps[idx].expiresAt = max(Date(), timedApps[idx].expiresAt).addingTimeInterval(extra)
             timedApps[idx].durationSeconds = max(timedApps[idx].durationSeconds, timedApps[idx].remainingSeconds)
         }
+        saveData()
+    }
+
+    func moveTimedApp(id: UUID, direction: Int) {
+        guard let idx = timedApps.firstIndex(where: { $0.id == id }) else { return }
+        let target = idx + direction
+        guard target >= 0 && target < timedApps.count else { return }
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.72)) {
+            timedApps.swapAt(idx, target)
+        }
+        saveData()
+    }
+
+    func setTimedAppAngle(id: UUID, angleDeg: Double) {
+        guard let idx = timedApps.firstIndex(where: { $0.id == id }) else { return }
+        timedApps[idx].customAngleDeg = min(max(angleDeg, -76.0), 76.0)
+    }
+
+    func moveTimedApp(id: UUID, toIndex targetIndex: Int) {
+        guard let idx = timedApps.firstIndex(where: { $0.id == id }) else { return }
+        let clamped = min(max(targetIndex, 0), timedApps.count - 1)
+        guard idx != clamped else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+            let moved = timedApps.remove(at: idx)
+            timedApps.insert(moved, at: clamped)
+        }
+    }
+
+    func persistAfterTimedDrag() {
+        draggingTimedAppId = nil
+        draggingTimedAngleDeg = nil
         saveData()
     }
 
@@ -528,6 +584,7 @@ final class OrbitStore: ObservableObject {
     }
 
     func scheduleCollapse() {
+        if draggingPinnedAppId != nil { return }
         collapseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             self?.collapsePinnedLayer()

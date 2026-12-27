@@ -11,6 +11,10 @@ final class OrbitWindowController {
     private var dragStartMouse: NSPoint?
     private var dragStartBallCenter: NSPoint?
     private var didDrag: Bool = false
+    private var timedDragStartMouse: NSPoint?
+    private var timedDidDrag: Bool = false
+    private var pinnedDragStartMouse: NSPoint?
+    private var pinnedDidDrag: Bool = false
 
     private init() {}
 
@@ -145,6 +149,124 @@ final class OrbitWindowController {
         }
     }
 
+    // MARK: - 外圈 App 鼠标拖拽调序 / 定位
+
+    func handleTimedDragChanged(item: TimedAppItem) {
+        let store = OrbitStore.shared
+        let mouse = NSEvent.mouseLocation
+        if timedDragStartMouse == nil {
+            timedDragStartMouse = mouse
+            timedDidDrag = false
+            return
+        }
+        let dist = hypot(mouse.x - timedDragStartMouse!.x, mouse.y - timedDragStartMouse!.y)
+        if dist > 5 {
+            timedDidDrag = true
+        }
+        guard timedDidDrag, let win = ballWindow else { return }
+
+        store.cancelCollapse()
+        let layout = currentCanvasLayout()
+        let localInWindow = win.convertPoint(fromScreen: mouse)
+        let canvasX = localInWindow.x
+        let canvasY = layout.size.height - localInWindow.y
+        let anchor = layout.anchorInCanvas
+        let dir: CGFloat = store.isNearLeftEdge ? 1.0 : -1.0
+
+        let dx = (canvasX - anchor.x) * dir
+        let dy = canvasY - anchor.y
+        let angleDeg = atan2(dy, max(8, dx)) * 180.0 / .pi
+        let clampedDeg = min(max(angleDeg, -76.0), 76.0)
+
+        store.draggingTimedAppId = item.id
+        store.draggingTimedAngleDeg = clampedDeg
+
+        let count = store.timedApps.count
+        if count == 1 {
+            store.setTimedAppAngle(id: item.id, angleDeg: Double(clampedDeg))
+        } else if count > 1 {
+            let maxHalf: CGFloat = count <= 3 ? 52 : 76
+            let step = (maxHalf * 2) / CGFloat(count - 1)
+            let rawSlot = (clampedDeg + maxHalf) / step
+            let targetIdx = min(max(Int(round(rawSlot)), 0), count - 1)
+            store.moveTimedApp(id: item.id, toIndex: targetIdx)
+        }
+    }
+
+    func handleTimedDragEnded(item: TimedAppItem) {
+        let store = OrbitStore.shared
+        let wasDrag = timedDidDrag
+        timedDragStartMouse = nil
+        timedDidDrag = false
+
+        if wasDrag {
+            store.persistAfterTimedDrag()
+        } else {
+            store.draggingTimedAppId = nil
+            store.draggingTimedAngleDeg = nil
+            store.activateOrLaunch(bundleID: item.bundleIdentifier, appPath: item.appPath)
+        }
+    }
+
+    // MARK: - 内圈常驻 App 鼠标拖拽调序 / 定位
+
+    func handlePinnedDragChanged(item: PinnedAppItem) {
+        let store = OrbitStore.shared
+        let mouse = NSEvent.mouseLocation
+        if pinnedDragStartMouse == nil {
+            pinnedDragStartMouse = mouse
+            pinnedDidDrag = false
+            return
+        }
+        let dist = hypot(mouse.x - pinnedDragStartMouse!.x, mouse.y - pinnedDragStartMouse!.y)
+        if dist > 5 {
+            pinnedDidDrag = true
+        }
+        guard pinnedDidDrag, let win = ballWindow else { return }
+
+        store.cancelCollapse()
+        let layout = currentCanvasLayout()
+        let localInWindow = win.convertPoint(fromScreen: mouse)
+        let canvasX = localInWindow.x
+        let canvasY = layout.size.height - localInWindow.y
+        let anchor = layout.anchorInCanvas
+        let dir: CGFloat = store.isNearLeftEdge ? 1.0 : -1.0
+
+        let dx = (canvasX - anchor.x) * dir
+        let dy = canvasY - anchor.y
+        let angleDeg = atan2(dy, max(8, dx)) * 180.0 / .pi
+        let clampedDeg = min(max(angleDeg, -78.0), 78.0)
+
+        store.draggingPinnedAppId = item.id
+        store.draggingPinnedAngleDeg = clampedDeg
+
+        let count = store.pinnedApps.count
+        if count == 1 {
+            store.setPinnedAppAngle(id: item.id, angleDeg: Double(clampedDeg))
+        } else if count > 1 {
+            let maxHalf: CGFloat = count <= 3 ? 52 : 78
+            let step = (maxHalf * 2) / CGFloat(count - 1)
+            let rawSlot = (clampedDeg + maxHalf) / step
+            let targetIdx = min(max(Int(round(rawSlot)), 0), count - 1)
+            store.movePinnedApp(id: item.id, toIndex: targetIdx)
+        }
+    }
+
+    func handlePinnedDragEnded(item: PinnedAppItem) {
+        let store = OrbitStore.shared
+        let wasDrag = pinnedDidDrag
+        pinnedDragStartMouse = nil
+        pinnedDidDrag = false
+
+        if wasDrag {
+            store.persistAfterPinnedDrag()
+        } else {
+            store.draggingPinnedAppId = nil
+            store.draggingPinnedAngleDeg = nil
+            store.activateOrLaunch(bundleID: item.bundleIdentifier, appPath: item.appPath)
+        }
+    }
+
     // MARK: - 配置管理面板
 
     func toggleConfigPanel() {
@@ -202,56 +324,118 @@ struct OrbitBallView: View {
             // 1. 外圈 · 限时常显任务 App（使用 .offset 保持各自精准 60×68 热区，绝不互相遮挡悬停事件）
             if hasTimed {
                 ForEach(Array(store.timedApps.enumerated()), id: \.element.id) { idx, item in
-                    let pos = arcPosition(
-                        index: idx,
-                        count: store.timedApps.count,
-                        center: anchor,
-                        radius: timedRadius,
-                        direction: dir,
-                        maxHalfAngleDeg: store.timedApps.count <= 3 ? 52 : 76
-                    )
+                    let isDraggingThis = store.draggingTimedAppId == item.id
+                    let maxHalf: CGFloat = store.timedApps.count <= 3 ? 52 : 76
+                    let pos: CGPoint = {
+                        if isDraggingThis, let dragAngle = store.draggingTimedAngleDeg {
+                            return pointOnArc(
+                                angleDeg: dragAngle,
+                                center: anchor,
+                                radius: timedRadius,
+                                direction: dir
+                            )
+                        }
+                        if store.timedApps.count == 1, let customDeg = item.customAngleDeg {
+                            return pointOnArc(
+                                angleDeg: CGFloat(customDeg),
+                                center: anchor,
+                                radius: timedRadius,
+                                direction: dir
+                            )
+                        }
+                        return arcPosition(
+                            index: idx,
+                            count: store.timedApps.count,
+                            center: anchor,
+                            radius: timedRadius,
+                            direction: dir,
+                            maxHalfAngleDeg: maxHalf
+                        )
+                    }()
                     TimedAppOrbNode(item: item)
                         .offset(x: pos.x - canvasW / 2, y: pos.y - canvasH / 2)
-                        .animation(.spring(response: 0.34, dampingFraction: 0.74), value: store.isPinnedExpanded)
-                        .animation(.spring(response: 0.34, dampingFraction: 0.74), value: store.timedApps.count)
+                        .zIndex(isDraggingThis ? 10 : 1)
+                        .transaction { tx in
+                            if isDraggingThis { tx.animation = nil }
+                        }
+                        .animation(isDraggingThis ? nil : .spring(response: 0.34, dampingFraction: 0.74), value: store.isPinnedExpanded)
+                        .animation(isDraggingThis ? nil : .spring(response: 0.34, dampingFraction: 0.74), value: store.timedApps.count)
+                        .animation(isDraggingThis ? nil : .spring(response: 0.34, dampingFraction: 0.74), value: store.timedApps.map(\.id))
                 }
             }
 
             // 2. 内圈 · 常驻 App（使用 .offset 保持各自精准 56×56 热区，每个图标都能独立响应悬停放大）
             ForEach(Array(store.pinnedApps.enumerated()), id: \.element.id) { idx, item in
-                let targetPos = arcPosition(
-                    index: idx,
-                    count: store.pinnedApps.count,
-                    center: anchor,
-                    radius: pinnedRadius,
-                    direction: dir,
-                    maxHalfAngleDeg: store.pinnedApps.count <= 3 ? 52 : 78
-                )
+                let isDraggingThis = store.draggingPinnedAppId == item.id
+                let maxHalf: CGFloat = store.pinnedApps.count <= 3 ? 52 : 78
+                let targetPos: CGPoint = {
+                    if isDraggingThis, let dragAngle = store.draggingPinnedAngleDeg {
+                        return pointOnArc(
+                            angleDeg: dragAngle,
+                            center: anchor,
+                            radius: pinnedRadius,
+                            direction: dir
+                        )
+                    }
+                    if store.pinnedApps.count == 1, let customDeg = item.customAngleDeg {
+                        return pointOnArc(
+                            angleDeg: CGFloat(customDeg),
+                            center: anchor,
+                            radius: pinnedRadius,
+                            direction: dir
+                        )
+                    }
+                    return arcPosition(
+                        index: idx,
+                        count: store.pinnedApps.count,
+                        center: anchor,
+                        radius: pinnedRadius,
+                        direction: dir,
+                        maxHalfAngleDeg: maxHalf
+                    )
+                }()
                 let currentPos = store.isPinnedExpanded ? targetPos : anchor
                 PinnedAppOrbNode(item: item)
                     .scaleEffect(store.isPinnedExpanded ? 1.0 : 0.15)
                     .opacity(store.isPinnedExpanded ? 1.0 : 0.0)
                     .offset(x: currentPos.x - canvasW / 2, y: currentPos.y - canvasH / 2)
+                    .zIndex(isDraggingThis ? 10 : 2)
+                    .transaction { tx in
+                        if isDraggingThis { tx.animation = nil }
+                    }
                     .animation(
-                        store.isPinnedExpanded
-                            ? .spring(response: 0.32, dampingFraction: 0.70).delay(Double(idx) * 0.025)
-                            : .easeIn(duration: 0.16),
+                        isDraggingThis
+                            ? nil
+                            : (store.isPinnedExpanded
+                                ? .spring(response: 0.32, dampingFraction: 0.70).delay(Double(idx) * 0.025)
+                                : .easeIn(duration: 0.16)),
                         value: store.isPinnedExpanded
+                    )
+                    .animation(
+                        isDraggingThis ? nil : .spring(response: 0.30, dampingFraction: 0.72),
+                        value: store.pinnedApps.map(\.id)
                     )
                     .allowsHitTesting(store.isPinnedExpanded)
             }
 
-            // 悬停 App 名称小标签
+            // 悬停 App 名称小标签（按靠左/靠右自动向画布内侧对齐，彻底防止长名称被窗口边缘截断）
             if let tip = store.hoveredAppName {
-                Text(tip)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.78))
-                    .clipShape(Capsule())
-                    .offset(x: anchor.x - canvasW / 2, y: max(18, anchor.y - 44) - canvasH / 2)
-                    .allowsHitTesting(false)
+                HStack(spacing: 0) {
+                    if !store.isNearLeftEdge { Spacer(minLength: 0) }
+                    Text(tip)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.82))
+                        .clipShape(Capsule())
+                    if store.isNearLeftEdge { Spacer(minLength: 0) }
+                }
+                .padding(.horizontal, 10)
+                .frame(width: canvasW)
+                .offset(x: 0, y: max(18, anchor.y - 46) - canvasH / 2)
+                .allowsHitTesting(false)
             }
 
             // 3. 中心悬浮球（使用 .offset 保持精准 66×66 热区，禁止坐标隐式动画杜绝闪现）
@@ -329,6 +513,19 @@ struct OrbitBallView: View {
         .help("悬停 0.3 秒展开常驻 App · 轻点打开管理面板 · 按住拖动")
     }
 
+    /// 按给定角度（度）计算弧线上节点的坐标
+    private func pointOnArc(
+        angleDeg: CGFloat,
+        center: CGPoint,
+        radius: CGFloat,
+        direction: CGFloat
+    ) -> CGPoint {
+        let rad = angleDeg * .pi / 180.0
+        let x = center.x + direction * cos(rad) * radius
+        let y = center.y + sin(rad) * radius
+        return CGPoint(x: x, y: y)
+    }
+
     /// 计算半圆弧上每个节点的坐标
     private func arcPosition(
         index: Int,
@@ -343,10 +540,7 @@ struct OrbitBallView: View {
         }
         let stepDeg = (maxHalfAngleDeg * 2) / CGFloat(count - 1)
         let angleDeg = -maxHalfAngleDeg + stepDeg * CGFloat(index)
-        let rad = angleDeg * .pi / 180.0
-        let x = center.x + direction * cos(rad) * radius
-        let y = center.y + sin(rad) * radius
-        return CGPoint(x: x, y: y)
+        return pointOnArc(angleDeg: angleDeg, center: center, radius: radius, direction: direction)
     }
 }
 
@@ -381,6 +575,7 @@ struct PinnedAppOrbNode: View {
         let running = store.isRunning(bundleID: item.bundleIdentifier)
         let unreadBadge = store.badge(for: item.appPath, name: item.name)
         let isHovered = hoverState.isHovered
+        let isDragging = store.draggingPinnedAppId == item.id
         ZStack(alignment: .bottom) {
             ZStack {
                 Circle()
@@ -409,8 +604,9 @@ struct PinnedAppOrbNode: View {
                         .offset(x: 16, y: -16)
                 }
             }
-            .scaleEffect(isHovered ? 1.26 : 1.0)
+            .scaleEffect(isDragging ? 1.18 : (isHovered ? 1.26 : 1.0))
             .animation(.spring(response: 0.20, dampingFraction: 0.60), value: isHovered)
+            .animation(.spring(response: 0.18, dampingFraction: 0.68), value: isDragging)
 
             if running {
                 Circle()
@@ -429,9 +625,15 @@ struct PinnedAppOrbNode: View {
                 store.handleOrbitAreaHover(h)
             }
         }
-        .onTapGesture {
-            store.activateOrLaunch(bundleID: item.bundleIdentifier, appPath: item.appPath)
-        }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    OrbitWindowController.shared.handlePinnedDragChanged(item: item)
+                }
+                .onEnded { _ in
+                    OrbitWindowController.shared.handlePinnedDragEnded(item: item)
+                }
+        )
     }
 }
 
@@ -446,6 +648,7 @@ struct TimedAppOrbNode: View {
         let unreadBadge = store.badge(for: item.appPath, name: item.name)
         let progress = item.progress
         let isHovered = hoverState.isHovered
+        let isDragging = store.draggingTimedAppId == item.id
 
         VStack(spacing: 2) {
             ZStack {
@@ -495,8 +698,9 @@ struct TimedAppOrbNode: View {
                         .offset(x: 16, y: 16)
                 }
             }
-            .scaleEffect(isHovered ? 1.24 : 1.0)
+            .scaleEffect(isDragging ? 1.16 : (isHovered ? 1.24 : 1.0))
             .animation(.spring(response: 0.20, dampingFraction: 0.60), value: isHovered)
+            .animation(.spring(response: 0.18, dampingFraction: 0.68), value: isDragging)
 
             Text(item.isUnlimited ? "∞" : store.formatRemainingShort(item.remainingSeconds))
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -515,10 +719,30 @@ struct TimedAppOrbNode: View {
             store.hoveredAppName = h ? label : (store.hoveredAppName == label ? nil : store.hoveredAppName)
             store.handleOrbitAreaHover(h)
         }
-        .onTapGesture {
-            store.activateOrLaunch(bundleID: item.bundleIdentifier, appPath: item.appPath)
-        }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    OrbitWindowController.shared.handleTimedDragChanged(item: item)
+                }
+                .onEnded { _ in
+                    OrbitWindowController.shared.handleTimedDragEnded(item: item)
+                }
+        )
         .contextMenu {
+            if store.timedApps.count > 1,
+               let idx = store.timedApps.firstIndex(where: { $0.id == item.id }) {
+                if idx > 0 {
+                    Button("上移一位") {
+                        store.moveTimedApp(id: item.id, direction: -1)
+                    }
+                }
+                if idx < store.timedApps.count - 1 {
+                    Button("下移一位") {
+                        store.moveTimedApp(id: item.id, direction: 1)
+                    }
+                }
+                Divider()
+            }
             if !item.isUnlimited {
                 Button("设为无限常显") {
                     store.setUnlimitedTimedApp(id: item.id)

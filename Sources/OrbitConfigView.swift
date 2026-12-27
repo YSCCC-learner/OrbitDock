@@ -75,7 +75,7 @@ struct OrbitConfigView: View {
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(store.timedApps) { item in
+                            ForEach(Array(store.timedApps.enumerated()), id: \.element.id) { idx, item in
                                 HStack(spacing: 6) {
                                     Image(nsImage: store.icon(for: item.appPath))
                                         .resizable()
@@ -96,6 +96,20 @@ struct OrbitConfigView: View {
                                         .buttonStyle(.bordered)
                                         .controlSize(.mini)
                                     }
+
+                                    Button(action: { store.moveTimedApp(id: item.id, direction: -1) }) {
+                                        Image(systemName: "chevron.left")
+                                            .font(.system(size: 10, weight: .semibold))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(idx == 0)
+
+                                    Button(action: { store.moveTimedApp(id: item.id, direction: 1) }) {
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 10, weight: .semibold))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(idx == store.timedApps.count - 1)
 
                                     Button(action: { store.removeTimedApp(id: item.id) }) {
                                         Image(systemName: "xmark.circle.fill")
