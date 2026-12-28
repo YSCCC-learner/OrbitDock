@@ -54,6 +54,10 @@ Traditional macOS Docks waste screen space and don't adapt to what you're curren
    open OrbitDock.app
    ```
 
+### Companion Apps
+- [**Focused**](https://github.com/YSCCC-learner/Focused) — A 100% standalone native macOS / iOS / iPadOS productivity suite featuring a floating radial Todo orb, Focus Sticky Bar (pin 1–3 todos), local-notification Reminders, wall-clock Routine Countdowns, and Expense Tracking.
+- [**Focused Web (PWA)**](https://github.com/YSCCC-learner/FocusedWeb) — Permanent cross-platform web/PWA version for iPhone, iPad, Windows, Mac, and Android with built-in free sync-code cloud sync ([Open Live App](https://ysccc-learner.github.io/FocusedWeb/)).
+
 ---
 
 ## 中文说明
@@ -80,3 +84,7 @@ Traditional macOS Docks waste screen space and don't adapt to what you're curren
   ```bash
   chmod +x build.sh && ./build.sh && open OrbitDock.app
   ```
+
+### 姊妹工具推荐
+- [**Focused**](https://github.com/YSCCC-learner/Focused) — 100% 独立的原生 macOS / iOS / iPadOS 效率套件：悬浮球待办 + 专注常驻迷你便签 + 星尘完成动画 + 独立提醒 + 本机周期倒计时 + 支出统计，零系统隐私权限弹窗！
+- [**Focused Web (PWA)**](https://github.com/YSCCC-learner/FocusedWeb) — 永久免续签全平台网页版（[立即打开](https://ysccc-learner.github.io/FocusedWeb/)），支持 iPhone / iPad / Windows / Mac / Android 填同步码免费实时同步。
